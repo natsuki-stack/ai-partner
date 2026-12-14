@@ -26,6 +26,7 @@ export class Listener {
   private emitted = false;
   private silenceTimer = 0;
   private restartTimer = 0;
+  private startTimer = 0;
   private recentEnds: number[] = [];
 
   constructor(private h: ListenerHandlers) {
@@ -89,7 +90,20 @@ export class Listener {
     this.latest = '';
     this.emitted = false;
 
-    rec.onstart = () => this.h.onState('listening');
+    rec.onstart = () => {
+      window.clearTimeout(this.startTimer);
+      this.h.onState('listening');
+    };
+    // タップなしで再開しようとすると、iPhone に断られて何も起きないことがある。
+    // 3秒たっても始まらなければ、あきらめて「タップで再開」を案内する。
+    window.clearTimeout(this.startTimer);
+    this.startTimer = window.setTimeout(() => {
+      if (this.rec !== rec) return;
+      this.abort();
+      this.wantContinuous = false;
+      this.h.onState('off');
+      this.h.onError('start-timeout');
+    }, 3000);
     rec.onresult = (ev) => {
       let text = '';
       let isFinal = false;
@@ -112,12 +126,14 @@ export class Listener {
     rec.onerror = (ev) => {
       const code = ev.error;
       if (code === 'no-speech' || code === 'aborted') return;
+      window.clearTimeout(this.startTimer);
       if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
         this.wantContinuous = false;
       }
       this.h.onError(code);
     };
     rec.onend = () => {
+      window.clearTimeout(this.startTimer);
       this.rec = null;
       window.clearTimeout(this.silenceTimer);
       if (!this.emitted && this.latest) this.emit();
@@ -176,13 +192,16 @@ export class Listener {
   private clearTimers(): void {
     window.clearTimeout(this.silenceTimer);
     window.clearTimeout(this.restartTimer);
+    window.clearTimeout(this.startTimer);
   }
 }
 
 export function listenerErrorMessage(code: string): string {
   switch (code) {
+    case 'start-timeout':
+      return '聞き取りを自動で再開できませんでした。キャラクターをタップすると再開します。';
     case 'not-allowed':
-      return 'マイクが許可されていません。ブラウザの設定でこのページのマイクを許可してから、もう一度タップしてください。';
+      return '聞き取りを始められませんでした。キャラクターをタップすると再開します。それでも聞き取れないときは、ブラウザの設定でマイクを許可してください。';
     case 'service-not-allowed':
       return '音声認識が使えません。iPhone は「設定」→「一般」→「キーボード」で「音声入力」をオンにしてから、もう一度タップしてください。';
     case 'audio-capture':
@@ -308,7 +327,7 @@ export class Speaker {
       };
       // 終わりの合図が来ない端末への備え。まだ話していれば少し待つ。
       const watchdog = () => {
-        if (speechSynthesis.speaking && checks++ < 30) {
+        if (speechSynthesis.speaking && checks++ < 6) {
           timer = window.setTimeout(watchdog, 500);
           return;
         }

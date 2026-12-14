@@ -255,14 +255,14 @@ class App implements AppApi {
       state = 'thinking';
       caption = '考えています';
       label = '考えるのを止める';
-    } else if (this.listening || (this.listener.continuous && !this.listener.isPaused)) {
+    } else if (this.listening) {
       state = 'listening';
       caption = '聞いています';
       label = '聞き取りを止める';
     } else {
       state = 'idle';
       if (!this.listener.supported) caption = '文字で話しかけてください';
-      else if (this.listener.continuous) caption = '聞き取りを再開しています';
+      else if (this.listener.continuous) caption = '聞き取りを再開しています（始まらないときはタップ）';
       else caption = this.settings.listenMode === 'continuous' ? 'タップすると聞き取りを始めます' : 'タップして話しかけてください';
       label = '聞き取りを始める';
     }
