@@ -14,23 +14,33 @@ export interface ListenerHandlers {
 
 /**
  * 音声認識。
- * 「ずっと聞き取る」モードでは、1回の発言ごとに認識を区切り、終わったら自動で次を始めます。
- * AIが考えている間・話している間は一時停止し、AIの声を拾わないようにします。
  *
- * iPhone では、タップなしで始めた聞き取りが断られたり、音が入ってこなかったりすることがあるため、
- * タップされたときは listenNow() で「必ず新しく」聞き取りを始め直します。
+ * 「ずっと聞き取る」モードでは、タップで始めた聞き取りを止めずに続けます。
+ * iPhone では、いったん止めて始め直した聞き取りにマイクの音が届かない（audio-capture になる）ため、
+ * AIが考えている間・話している間は、聞き取りを止めずに「聞こえた内容を無視する」だけにします。
+ *
+ * 「タップしたときだけ」モードでは、1回の発言ごとに聞き取りを区切ります。
  */
 export class Listener {
   readonly supported: boolean;
   private Ctor: SRConstructor | null;
   private rec: SRInstance | null = null;
+  /** いまの聞き取りが「止めずに続ける」聞き取りか */
+  private keep = false;
+  /** いまの聞き取りがタップから始まったか */
+  private fromTap = false;
   private wantContinuous = false;
   private paused = false;
+  /** 聞こえた内容を無視している（AIが考え中・話し中） */
+  private muted = false;
+  /** すでに渡した（または無視した）ところまでの聞き取り結果 */
+  private consumed = '';
+  private lastFull = '';
   private latest = '';
-  private emitted = false;
   private silenceTimer = 0;
   private restartTimer = 0;
   private startTimer = 0;
+  private unmuteTimer = 0;
   private recentEnds: number[] = [];
   private session = 0;
 
@@ -48,95 +58,126 @@ export class Listener {
     return this.paused;
   }
 
-  /**
-   * タップされたときに呼ぶ。いまの聞き取りがあっても捨てて、新しく始め直す。
-   * タップの中で始めた聞き取りは、iPhone でも確実に許可される。
-   */
+  /** タップされたときに呼ぶ。いまの聞き取りを捨てて、タップの中で新しく始める（iPhone でも確実に許可される） */
   listenNow(continuous: boolean): void {
     dlog('listener.listenNow', { continuous });
     this.wantContinuous = continuous;
     this.paused = false;
+    this.muted = false;
     this.clearTimers();
     this.abort();
-    this.begin();
+    this.begin(continuous, true);
   }
 
   stop(): void {
     dlog('listener.stop');
     this.wantContinuous = false;
     this.paused = false;
+    this.muted = false;
     this.clearTimers();
     this.abort();
     this.h.onState('off');
   }
 
-  /** AIが考えている間・話している間は止めておく */
+  /** AIが考えている間・話している間。続けている聞き取りは止めずに、聞こえた内容を無視する */
   pause(): void {
     if (this.paused) return;
-    dlog('listener.pause');
     this.paused = true;
+    window.clearTimeout(this.silenceTimer);
+    window.clearTimeout(this.unmuteTimer);
+    this.latest = '';
+    if (this.keep && this.rec) {
+      dlog('listener.pause (mute)');
+      this.muted = true;
+      this.consumed = this.lastFull;
+      this.h.onState('paused');
+      return;
+    }
+    dlog('listener.pause (abort)');
     this.clearTimers();
     this.abort();
     if (this.wantContinuous) this.h.onState('paused');
   }
 
-  /** 読み上げが終わったあとに、自動で聞き取りを再開する（タップなし） */
+  /** 読み上げが終わったら、また聞き取る */
   resume(): void {
     if (!this.paused) return;
-    dlog('listener.resume', { continuous: this.wantContinuous });
     this.paused = false;
-    if (this.wantContinuous) {
-      // 読み上げ直後は iPhone の音声の切り替えが終わっていないことがあるので、少し待つ
-      this.restartTimer = window.setTimeout(() => this.begin(), 600);
-    } else {
+    if (!this.wantContinuous) {
       this.h.onState('off');
+      return;
     }
+    if (this.keep && this.rec) {
+      // 話し終わった直後に届く、AI自身の声の聞き取り結果は捨てる
+      dlog('listener.resume (unmute)');
+      window.clearTimeout(this.unmuteTimer);
+      this.unmuteTimer = window.setTimeout(() => {
+        this.consumed = this.lastFull;
+        this.muted = false;
+        this.h.onState('listening');
+      }, 500);
+      return;
+    }
+    // 聞き取りが途中で終わっていた場合は、始め直す（タップなし。iPhone では失敗することがある）
+    dlog('listener.resume (restart)');
+    this.muted = false;
+    this.restartTimer = window.setTimeout(() => this.begin(true, false), 600);
   }
 
-  private begin(): void {
+  private begin(keep: boolean, fromTap: boolean): void {
     if (!this.Ctor) return;
     if (this.rec) this.abort();
     const id = ++this.session;
     const rec = new this.Ctor();
     rec.lang = 'ja-JP';
-    rec.continuous = false;
+    rec.continuous = keep;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
+    this.keep = keep;
+    this.fromTap = fromTap;
+    this.consumed = '';
+    this.lastFull = '';
     this.latest = '';
-    this.emitted = false;
     // 止めたあとの聞き取りから遅れて届いた知らせは無視する
     const current = () => this.rec === rec;
 
     rec.onstart = () => {
-      dlog(`rec#${id} onstart`, { current: current() });
+      dlog(`rec#${id} onstart`, { current: current(), keep, fromTap });
       if (!current()) return;
       window.clearTimeout(this.startTimer);
-      this.h.onState('listening');
+      if (!this.muted) this.h.onState('listening');
     };
     const ext = rec as unknown as Record<string, unknown>;
-    for (const name of ['audiostart', 'soundstart', 'speechstart', 'speechend', 'audioend']) {
+    for (const name of ['audiostart', 'speechstart', 'speechend', 'audioend']) {
       ext[`on${name}`] = () => dlog(`rec#${id} on${name}`);
     }
     rec.onresult = (ev) => {
       if (!current()) return;
-      let text = '';
-      let isFinal = false;
+      let full = '';
+      let allFinal = true;
       for (let i = 0; i < ev.results.length; i++) {
-        text += ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) isFinal = true;
+        full += ev.results[i][0].transcript;
+        if (!ev.results[i].isFinal) allFinal = false;
       }
-      text = text.trim();
-      dlog(`rec#${id} onresult`, { isFinal, len: text.length });
-      if (!text) return;
-      this.latest = text;
-      if (isFinal) {
-        this.finish();
+      this.lastFull = full;
+      if (this.muted || this.paused) {
+        // AIが考え中・話し中に聞こえたもの（AI自身の声など）は捨てる
+        this.consumed = full;
+        dlog(`rec#${id} onresult (ignored)`, { len: full.length });
         return;
       }
-      this.h.onInterim(text);
+      const fresh = (full.startsWith(this.consumed) ? full.slice(this.consumed.length) : full).trim();
+      dlog(`rec#${id} onresult`, { allFinal, len: fresh.length });
+      if (!fresh) return;
+      this.latest = fresh;
+      if (allFinal) {
+        this.deliver();
+        return;
+      }
+      this.h.onInterim(fresh);
       // iPhone では「言い終わり」の合図が来ないことがあるので、少し黙ったら区切る
       window.clearTimeout(this.silenceTimer);
-      this.silenceTimer = window.setTimeout(() => this.finish(), 1300);
+      this.silenceTimer = window.setTimeout(() => this.deliver(), 1300);
     };
     rec.onerror = (ev) => {
       dlog(`rec#${id} onerror`, ev.error, { current: current() });
@@ -144,6 +185,14 @@ export class Listener {
       const code = ev.error;
       if (code === 'no-speech' || code === 'aborted') return;
       window.clearTimeout(this.startTimer);
+      if (code === 'audio-capture' && !this.fromTap) {
+        // タップなしで始めた聞き取りに、iPhone がマイクの音を渡さなかった
+        this.wantContinuous = false;
+        this.abort();
+        this.h.onState('off');
+        this.h.onError('start-timeout');
+        return;
+      }
       if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
         this.wantContinuous = false;
       }
@@ -155,17 +204,18 @@ export class Listener {
       window.clearTimeout(this.startTimer);
       window.clearTimeout(this.silenceTimer);
       this.rec = null;
-      if (!this.emitted && this.latest) this.emit();
+      if (this.latest && !this.muted && !this.paused) this.deliver();
       if (this.wantContinuous && !this.paused) {
-        // すぐに終わってしまう状態が続くときは、少し間をあけて再開する
+        // 聞き取りが終わってしまったら始め直す（タップなし）。すぐ終わる状態が続くときは間をあける
         const now = Date.now();
         this.recentEnds = this.recentEnds.filter((t) => now - t < 4000);
         this.recentEnds.push(now);
         const delay = this.recentEnds.length > 4 ? 1500 : 150;
-        this.restartTimer = window.setTimeout(() => this.begin(), delay);
-      } else if (!this.paused) {
+        this.restartTimer = window.setTimeout(() => this.begin(true, false), delay);
+      } else if (!this.wantContinuous && !this.paused) {
         this.h.onState('off');
       }
+      // 考え中・話し中に終わった場合は、resume() のときに始め直す
     };
 
     // 3秒たっても始まらなければ、断られたとみなして「タップで聞き取り」に切り替える
@@ -182,7 +232,7 @@ export class Listener {
     this.rec = rec;
     try {
       rec.start();
-      dlog(`rec#${id} start()`);
+      dlog(`rec#${id} start()`, { keep, fromTap });
     } catch (e) {
       dlog(`rec#${id} start() threw`, String(e));
       window.clearTimeout(this.startTimer);
@@ -192,21 +242,21 @@ export class Listener {
     }
   }
 
-  private finish(): void {
+  /** 聞き取った発言を渡す。続けている聞き取りは止めず、1回ずつの聞き取りは区切る */
+  private deliver(): void {
     window.clearTimeout(this.silenceTimer);
-    if (!this.emitted && this.latest) this.emit();
-    try {
-      this.rec?.stop();
-    } catch {
-      /* すでに止まっている */
-    }
-  }
-
-  private emit(): void {
-    this.emitted = true;
     const text = this.latest;
+    if (!text) return;
     this.latest = '';
-    dlog('listener.final', { len: text.length });
+    this.consumed = this.lastFull;
+    dlog('listener.final', { len: text.length, keep: this.keep });
+    if (!this.keep) {
+      try {
+        this.rec?.stop();
+      } catch {
+        /* すでに止まっている */
+      }
+    }
     this.h.onFinal(text);
   }
 
@@ -226,6 +276,7 @@ export class Listener {
     window.clearTimeout(this.silenceTimer);
     window.clearTimeout(this.restartTimer);
     window.clearTimeout(this.startTimer);
+    window.clearTimeout(this.unmuteTimer);
   }
 }
 
