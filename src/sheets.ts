@@ -7,6 +7,7 @@ import { addOrMerge, forDisplay, fromDisplay, KIND_LABEL, KIND_ORDER } from './m
 import { levelInfo, type Persona, type Stats } from './persona';
 import type { Settings } from './settings';
 import type { Speaker } from './speech';
+import { diagText } from './diag';
 import { formatDateTime, formatShortDate } from './text';
 import { el, esc, type ToastAction } from './ui';
 
@@ -336,7 +337,32 @@ export function settingsSheet(api: AppApi): HTMLElement {
     ]),
   );
 
-  return el('div', { class: 'sheet-content' }, [who, voice, talk, brain, data, about]);
+  const logBox = el('textarea', { class: 'input', rows: '6', readonly: true, 'aria-label': '動作の記録' });
+  logBox.value = diagText();
+  const debug = section(
+    '不具合の調査',
+    el('p', {
+      class: 'field__help',
+      text: '聞き取りや読み上げがうまくいかないときは、症状が出たあとにここを開いて「記録をコピー」を押し、開発者に送ってください。会話の中身は記録していません。',
+    }),
+    logBox,
+    el('div', { class: 'actions' }, [
+      button('記録をコピー', async () => {
+        const text = diagText();
+        logBox.value = text;
+        try {
+          await navigator.clipboard.writeText(text);
+          api.toast('記録をコピーしました');
+        } catch {
+          logBox.focus();
+          logBox.select();
+          api.toast('自動でコピーできませんでした。枠の中を長押ししてコピーしてください');
+        }
+      }),
+    ]),
+  );
+
+  return el('div', { class: 'sheet-content' }, [who, voice, talk, brain, data, about, debug]);
 }
 
 // ---- 記憶 ----

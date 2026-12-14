@@ -53,6 +53,7 @@ import {
 } from './persona';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { growthSheet, memorySheet, settingsSheet, type AppApi } from './sheets';
+import { dlog } from './diag';
 import { Listener, listenerErrorMessage, ScreenAwake, Speaker } from './speech';
 import { cleanReply, SentenceFeeder } from './text';
 import { el, openInlineEditor, View, type PresenceState, type ToastAction } from './ui';
@@ -90,7 +91,7 @@ class App implements AppApi {
   constructor(mount: HTMLElement) {
     this.view = new View(mount, {
       onPresenceTap: () => this.onPresenceTap(),
-      onMicTap: () => this.onPresenceTap(),
+      onMicTap: () => this.onMicTap(),
       onSend: (text) => {
         this.unlockAudio();
         void this.handleUser(text);
@@ -110,8 +111,9 @@ class App implements AppApi {
         this.updatePresence();
       },
       onError: (code) => {
+        dlog('listener error', code);
         this.view.setHeard('');
-        this.view.toast(listenerErrorMessage(code));
+        if (code !== 'start-timeout') this.view.toast(listenerErrorMessage(code));
         if (!this.listener.continuous) void this.awake.set(false);
         this.updatePresence();
       },
@@ -257,13 +259,13 @@ class App implements AppApi {
       label = '考えるのを止める';
     } else if (this.listening) {
       state = 'listening';
-      caption = '聞いています';
-      label = '聞き取りを止める';
+      caption = '聞いています（聞こえていないときはタップ）';
+      label = '聞き取りをやり直す';
     } else {
       state = 'idle';
       if (!this.listener.supported) caption = '文字で話しかけてください';
       else if (this.listener.continuous) caption = '聞き取りを再開しています（始まらないときはタップ）';
-      else caption = this.settings.listenMode === 'continuous' ? 'タップすると聞き取りを始めます' : 'タップして話しかけてください';
+      else caption = 'タップすると聞き取ります';
       label = '聞き取りを始める';
     }
     this.view.setPresence(state, label);
@@ -377,7 +379,33 @@ class App implements AppApi {
 
   // ---- 会話 ----
 
+  /** キャラクターをタップ：いつでも「今から聞き取る」。話している途中なら、止めてすぐ聞き取る */
   private onPresenceTap(): void {
+    dlog('tap character', { phase: this.phase, busy: this.busy, speaking: this.speaker.busy, listening: this.listening });
+    this.unlockAudio();
+    if (this.phase === 'welcome') {
+      void this.startFromWelcome();
+      return;
+    }
+    if (this.phase !== 'ready') return;
+    if (this.busy && !this.speaker.busy) {
+      // 考えている途中：考えるのを止める
+      this.silenced = true;
+      this.brain.stop();
+      return;
+    }
+    if (this.speaker.busy) {
+      // 話している途中：声を止めて、そのまま聞き取りに入る
+      this.silenced = true;
+      this.speaker.stop();
+      if (this.busy) this.brain.stop();
+    }
+    this.startListeningFromTap();
+  }
+
+  /** マイクのボタン：聞き取りのオン・オフを切り替える */
+  private onMicTap(): void {
+    dlog('tap mic', { phase: this.phase, busy: this.busy, speaking: this.speaker.busy, listening: this.listening });
     this.unlockAudio();
     if (this.phase === 'welcome') {
       void this.startFromWelcome();
@@ -390,29 +418,31 @@ class App implements AppApi {
       if (this.busy) this.brain.stop();
       return;
     }
+    if (this.listener.continuous || this.listening) {
+      this.listener.stop();
+      void this.awake.set(false);
+      this.updatePresence();
+      return;
+    }
+    this.startListeningFromTap();
+  }
+
+  /** タップの中で聞き取りを始める（iPhone でも確実に許可される） */
+  private startListeningFromTap(): void {
     if (!this.listener.supported) {
       this.view.toast('このブラウザは音声認識に対応していません。文字で話しかけてください。');
       this.view.focusInput();
       return;
     }
-    if (this.settings.listenMode === 'continuous') {
-      if (this.listener.continuous) {
-        this.listener.stop();
-        void this.awake.set(false);
-      } else {
-        this.listener.startContinuous();
-        void this.awake.set(true);
-      }
-    } else if (this.listening) {
-      this.listener.stop();
-    } else {
-      this.listener.listenOnce();
-    }
+    const continuous = this.settings.listenMode === 'continuous';
+    this.listener.listenNow(continuous);
+    void this.awake.set(continuous);
     this.updatePresence();
   }
 
   private async handleUser(raw: string): Promise<void> {
     const text = raw.trim();
+    dlog('handleUser', { len: text.length, busy: this.busy, phase: this.phase });
     if (!text) return;
     if (this.phase !== 'ready') {
       this.view.toast('頭脳の準備ができてから話しかけてください。');
@@ -502,7 +532,9 @@ class App implements AppApi {
 
   /** 読み上げが終わってから、聞き取りを再開する */
   private async afterReply(): Promise<void> {
+    dlog('afterReply wait', { speaking: this.speaker.busy });
     if (this.speaker.busy) await this.speaker.whenIdle();
+    dlog('afterReply resume', { continuous: this.listener.continuous, hidden: document.hidden });
     this.updatePresence();
     if (this.listener.continuous && !document.hidden) this.listener.resume();
   }

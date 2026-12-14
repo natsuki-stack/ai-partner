@@ -1,5 +1,6 @@
 // 声で聞く・声で話す部分（ブラウザに入っている Web Speech API を使います）。
 
+import { dlog } from './diag';
 import { forSpeech } from './text';
 
 export type ListenerState = 'off' | 'listening' | 'paused';
@@ -15,6 +16,9 @@ export interface ListenerHandlers {
  * 音声認識。
  * 「ずっと聞き取る」モードでは、1回の発言ごとに認識を区切り、終わったら自動で次を始めます。
  * AIが考えている間・話している間は一時停止し、AIの声を拾わないようにします。
+ *
+ * iPhone では、タップなしで始めた聞き取りが断られたり、音が入ってこなかったりすることがあるため、
+ * タップされたときは listenNow() で「必ず新しく」聞き取りを始め直します。
  */
 export class Listener {
   readonly supported: boolean;
@@ -28,6 +32,7 @@ export class Listener {
   private restartTimer = 0;
   private startTimer = 0;
   private recentEnds: number[] = [];
+  private session = 0;
 
   constructor(private h: ListenerHandlers) {
     this.Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
@@ -43,21 +48,21 @@ export class Listener {
     return this.paused;
   }
 
-  /** ずっと聞き取るモードを始める（タップされたときに呼ぶ） */
-  startContinuous(): void {
-    this.wantContinuous = true;
+  /**
+   * タップされたときに呼ぶ。いまの聞き取りがあっても捨てて、新しく始め直す。
+   * タップの中で始めた聞き取りは、iPhone でも確実に許可される。
+   */
+  listenNow(continuous: boolean): void {
+    dlog('listener.listenNow', { continuous });
+    this.wantContinuous = continuous;
     this.paused = false;
-    this.begin();
-  }
-
-  /** 1回だけ聞き取る */
-  listenOnce(): void {
-    this.wantContinuous = false;
-    this.paused = false;
+    this.clearTimers();
+    this.abort();
     this.begin();
   }
 
   stop(): void {
+    dlog('listener.stop');
     this.wantContinuous = false;
     this.paused = false;
     this.clearTimers();
@@ -68,20 +73,30 @@ export class Listener {
   /** AIが考えている間・話している間は止めておく */
   pause(): void {
     if (this.paused) return;
+    dlog('listener.pause');
     this.paused = true;
     this.clearTimers();
     this.abort();
     if (this.wantContinuous) this.h.onState('paused');
   }
 
+  /** 読み上げが終わったあとに、自動で聞き取りを再開する（タップなし） */
   resume(): void {
     if (!this.paused) return;
+    dlog('listener.resume', { continuous: this.wantContinuous });
     this.paused = false;
-    if (this.wantContinuous) this.restartTimer = window.setTimeout(() => this.begin(), 350);
+    if (this.wantContinuous) {
+      // 読み上げ直後は iPhone の音声の切り替えが終わっていないことがあるので、少し待つ
+      this.restartTimer = window.setTimeout(() => this.begin(), 600);
+    } else {
+      this.h.onState('off');
+    }
   }
 
   private begin(): void {
-    if (!this.Ctor || this.rec) return;
+    if (!this.Ctor) return;
+    if (this.rec) this.abort();
+    const id = ++this.session;
     const rec = new this.Ctor();
     rec.lang = 'ja-JP';
     rec.continuous = false;
@@ -89,22 +104,21 @@ export class Listener {
     rec.maxAlternatives = 1;
     this.latest = '';
     this.emitted = false;
+    // 止めたあとの聞き取りから遅れて届いた知らせは無視する
+    const current = () => this.rec === rec;
 
     rec.onstart = () => {
+      dlog(`rec#${id} onstart`, { current: current() });
+      if (!current()) return;
       window.clearTimeout(this.startTimer);
       this.h.onState('listening');
     };
-    // タップなしで再開しようとすると、iPhone に断られて何も起きないことがある。
-    // 3秒たっても始まらなければ、あきらめて「タップで再開」を案内する。
-    window.clearTimeout(this.startTimer);
-    this.startTimer = window.setTimeout(() => {
-      if (this.rec !== rec) return;
-      this.abort();
-      this.wantContinuous = false;
-      this.h.onState('off');
-      this.h.onError('start-timeout');
-    }, 3000);
+    const ext = rec as unknown as Record<string, unknown>;
+    for (const name of ['audiostart', 'soundstart', 'speechstart', 'speechend', 'audioend']) {
+      ext[`on${name}`] = () => dlog(`rec#${id} on${name}`);
+    }
     rec.onresult = (ev) => {
+      if (!current()) return;
       let text = '';
       let isFinal = false;
       for (let i = 0; i < ev.results.length; i++) {
@@ -112,6 +126,7 @@ export class Listener {
         if (ev.results[i].isFinal) isFinal = true;
       }
       text = text.trim();
+      dlog(`rec#${id} onresult`, { isFinal, len: text.length });
       if (!text) return;
       this.latest = text;
       if (isFinal) {
@@ -124,6 +139,8 @@ export class Listener {
       this.silenceTimer = window.setTimeout(() => this.finish(), 1300);
     };
     rec.onerror = (ev) => {
+      dlog(`rec#${id} onerror`, ev.error, { current: current() });
+      if (!current()) return;
       const code = ev.error;
       if (code === 'no-speech' || code === 'aborted') return;
       window.clearTimeout(this.startTimer);
@@ -133,9 +150,11 @@ export class Listener {
       this.h.onError(code);
     };
     rec.onend = () => {
+      dlog(`rec#${id} onend`, { current: current(), continuous: this.wantContinuous, paused: this.paused });
+      if (!current()) return;
       window.clearTimeout(this.startTimer);
-      this.rec = null;
       window.clearTimeout(this.silenceTimer);
+      this.rec = null;
       if (!this.emitted && this.latest) this.emit();
       if (this.wantContinuous && !this.paused) {
         // すぐに終わってしまう状態が続くときは、少し間をあけて再開する
@@ -144,16 +163,31 @@ export class Listener {
         this.recentEnds.push(now);
         const delay = this.recentEnds.length > 4 ? 1500 : 150;
         this.restartTimer = window.setTimeout(() => this.begin(), delay);
-      } else if (!this.wantContinuous) {
+      } else if (!this.paused) {
         this.h.onState('off');
       }
     };
 
+    // 3秒たっても始まらなければ、断られたとみなして「タップで聞き取り」に切り替える
+    window.clearTimeout(this.startTimer);
+    this.startTimer = window.setTimeout(() => {
+      if (!current()) return;
+      dlog(`rec#${id} start-timeout`);
+      this.abort();
+      this.wantContinuous = false;
+      this.h.onState('off');
+      this.h.onError('start-timeout');
+    }, 3000);
+
     this.rec = rec;
     try {
       rec.start();
-    } catch {
+      dlog(`rec#${id} start()`);
+    } catch (e) {
+      dlog(`rec#${id} start() threw`, String(e));
+      window.clearTimeout(this.startTimer);
       this.rec = null;
+      this.h.onState('off');
       this.h.onError('start-failed');
     }
   }
@@ -172,6 +206,7 @@ export class Listener {
     this.emitted = true;
     const text = this.latest;
     this.latest = '';
+    dlog('listener.final', { len: text.length });
     this.h.onFinal(text);
   }
 
@@ -179,9 +214,7 @@ export class Listener {
     const r = this.rec;
     this.rec = null;
     if (!r) return;
-    r.onend = null;
-    r.onresult = null;
-    r.onerror = null;
+    window.clearTimeout(this.startTimer);
     try {
       r.abort();
     } catch {
@@ -199,7 +232,7 @@ export class Listener {
 export function listenerErrorMessage(code: string): string {
   switch (code) {
     case 'start-timeout':
-      return '聞き取りを自動で再開できませんでした。キャラクターをタップすると再開します。';
+      return '自動では聞き取りを再開できませんでした。キャラクターをタップすると聞き取ります。';
     case 'not-allowed':
       return '聞き取りを始められませんでした。キャラクターをタップすると再開します。それでも聞き取れないときは、ブラウザの設定でマイクを許可してください。';
     case 'service-not-allowed':
@@ -268,11 +301,13 @@ export class Speaker {
   enqueue(text: string): void {
     const t = forSpeech(text);
     if (!t || !this.supported) return;
+    dlog('speaker.enqueue', { len: t.length });
     this.queue.push(t);
     if (!this.speaking) void this.next();
   }
 
   stop(): void {
+    dlog('speaker.stop', { speaking: this.speaking });
     this.generation++;
     this.queue = [];
     if (this.supported) speechSynthesis.cancel();
@@ -327,14 +362,22 @@ export class Speaker {
       };
       // 終わりの合図が来ない端末への備え。まだ話していれば少し待つ。
       const watchdog = () => {
+        dlog('utter watchdog', { speaking: speechSynthesis.speaking, checks });
         if (speechSynthesis.speaking && checks++ < 6) {
           timer = window.setTimeout(watchdog, 500);
           return;
         }
         finish();
       };
-      u.onend = finish;
-      u.onerror = finish;
+      u.onstart = () => dlog('utter onstart');
+      u.onend = () => {
+        dlog('utter onend');
+        finish();
+      };
+      u.onerror = (e) => {
+        dlog('utter onerror', e.error);
+        finish();
+      };
       let timer = window.setTimeout(watchdog, Math.max(2500, (text.length * 230) / this.rate + 1200));
       speechSynthesis.speak(u);
     });
