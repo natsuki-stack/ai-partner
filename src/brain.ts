@@ -232,6 +232,12 @@ export function describeLoadError(e: unknown): LoadErrorInfo {
   };
 }
 
+/** 頭脳が途中で止まってしまった（GPU のメモリ不足など）ことを示すエラーか */
+export function isBrainLost(e: unknown): boolean {
+  const text = `${(e as { name?: string })?.name ?? ''} ${(e as { message?: string })?.message ?? String(e)}`;
+  return /ModelNotLoaded|already been disposed|DeviceLost|Device was lost|EngineNotLoaded/i.test(text);
+}
+
 /** 読み込み中の英語の進み具合を、日本語の短い説明にする */
 export function progressLabel(p: LoadProgress): string {
   const pct = Math.round(p.ratio * 100);
@@ -274,6 +280,8 @@ export class Brain {
   private backgroundRunning = false;
   private queue: BackgroundTask[] = [];
   private pumping = false;
+  /** 頭脳が途中で止まったときに呼ばれる */
+  onLost: () => void = () => {};
 
   get ready(): boolean {
     return this.engine !== null;
@@ -347,6 +355,7 @@ export class Brain {
             await task(e, () => this.foregroundWaiting > 0);
           } catch (err) {
             console.warn('[頭脳] 裏の作業に失敗しました', err);
+            if (isBrainLost(err)) this.onLost();
           } finally {
             this.backgroundRunning = false;
           }

@@ -9,6 +9,7 @@ import {
   checkGPU,
   deleteDownloadedModel,
   describeLoadError,
+  isBrainLost,
   isModelDownloaded,
   progressLabel,
   resolveTarget,
@@ -113,6 +114,7 @@ class App implements AppApi {
       },
     });
     this.speaker.onSpeakingChange = () => this.updatePresence();
+    this.brain.onLost = () => void this.handleBrainLost();
     this.speaker.onVoicesChange = () => {
       if (this.view.sheetName === 'settings') this.refreshSheet();
     };
@@ -293,7 +295,7 @@ class App implements AppApi {
     await this.loadBrain();
   }
 
-  private showError(info: LoadErrorInfo): void {
+  private showError(info: LoadErrorInfo, title = '頭脳を読み込めませんでした'): void {
     this.setPhase('error');
     this.view.setInputEnabled(false);
     const actions = [this.actionButton('もう一度読み込む', () => void this.retryLoad(), true)];
@@ -310,11 +312,25 @@ class App implements AppApi {
     }
     this.view.showPanel(
       el('section', { class: 'panel panel--alert', role: 'alert' }, [
-        el('h2', { class: 'panel__title', text: '頭脳を読み込めませんでした' }),
+        el('h2', { class: 'panel__title', text: title }),
         el('p', { text: info.message }),
         el('div', { class: 'panel__actions' }, actions),
       ]),
     );
+  }
+
+  /** 頭脳が途中で止まったら、話しかけるのをやめて、読み込み直しか軽い頭脳への切り替えを案内する */
+  private async handleBrainLost(): Promise<void> {
+    if (this.phase !== 'ready') return;
+    this.listener.stop();
+    void this.awake.set(false);
+    this.speaker.stop();
+    await this.brain.unload();
+    this.showError({
+      message:
+        '頭脳が途中で止まってしまいました。GPU のメモリが足りなかった可能性があります。ほかのタブやアプリを閉じてから読み込み直すか、軽い頭脳に切り替えてください。',
+      suggestLight: true,
+    }, '頭脳が止まりました');
   }
 
   private async retryLoad(): Promise<void> {
@@ -436,6 +452,12 @@ class App implements AppApi {
       text = cleanReply(raw, this.persona.name).trim();
     } catch (e) {
       console.error(e);
+      if (isBrainLost(e)) {
+        view.el.remove();
+        this.busy = false;
+        await this.handleBrainLost();
+        return null;
+      }
       text = text.trim();
       if (!text) {
         view.el.remove();
