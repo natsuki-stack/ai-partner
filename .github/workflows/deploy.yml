@@ -17,11 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: コードを取り出す
         uses: actions/checkout@v7
@@ -43,6 +40,15 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
+
+  # 組み立てが終わってから、別の手順で公開する（同じ手順の中だと、渡したファイルがまだ見えないことがある）
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: 公開する
         id: deployment
         uses: actions/deploy-pages@v5
