@@ -217,7 +217,17 @@ export class Speaker {
     this.supported = 'speechSynthesis' in window;
     if (!this.supported) return;
     const load = () => {
-      this.voices = speechSynthesis.getVoices().filter((v) => /^ja/i.test(v.lang));
+      // iPhone は同じ声を2回返すことがあるので、重複を取り除く
+      const seen = new Set<string>();
+      this.voices = speechSynthesis.getVoices().filter((v) => {
+        if (!/^ja/i.test(v.lang)) return false;
+        const quality = /premium/i.test(v.voiceURI) ? 'premium' : /enhanced/i.test(v.voiceURI) ? 'enhanced' : 'standard';
+        const key = `${v.name}|${quality}`;
+        if (seen.has(v.voiceURI) || seen.has(key)) return false;
+        seen.add(v.voiceURI);
+        seen.add(key);
+        return true;
+      });
       this.onVoicesChange();
     };
     load();
