@@ -12,7 +12,14 @@ iPhone（Safari / ホーム画面）
  └─ 会話・記憶・成長の記録 …… iPhone の中だけに保存（どこにも送られない）
 ```
 
-アプリのコードは GitHub に置きますが、**あなたの会話や記憶は GitHub には送られません**。
+### 公開されるもの・されないもの
+
+| もの | 公開範囲 |
+|---|---|
+| アプリのコード（GitHub のリポジトリ） | 誰でも見られる（無料プランの GitHub Pages は公開リポジトリが必要） |
+| アプリのアドレス | アドレスを知っていれば誰でも開ける。ただし開いた人は自分の端末に自分用のハルを持つだけで、あなたのデータは見えない |
+| あなたの会話・記憶・成長の記録 | **iPhone の中だけ**。GitHub にも、どこにも送られない |
+| 追加学習で鍛えた頭脳（フェーズ6〜7） | Hugging Face で誰でもダウンロードできる。個人的な話は学習に入れないこと（finetune/README.md 参照） |
 
 ---
 
@@ -65,11 +72,17 @@ iPhone でマイクや頭脳を使うには、`https://` で始まるアドレ�
 
 ### 3-2. コードを送る
 
-PowerShell で `ai-partner` フォルダを開き、次を1行ずつ入力します。`あなたの名前`・`メールアドレス`・`ユーザー名` は自分のものに置き換えてください。
+まず、メールアドレスが公開されないようにします。コードの履歴にはメールアドレスが記録され、公開リポジトリでは誰でも見られるためです。
+
+1. GitHub の右上のアイコン →「Settings」→ 左のメニューの「Emails」を開きます。
+2. 「**Keep my email addresses private**」にチェックを入れます。
+3. その説明の中に表示される `数字+ユーザー名@users.noreply.github.com` という形のアドレスをコピーします。
+
+次に、PowerShell で `ai-partner` フォルダを開き、次を1行ずつ入力します。`ニックネーム`・`ユーザー名` は自分のものに、メールアドレスは手順3でコピーしたものに置き換えてください（本名や本当のメールアドレスは使わないでください）。
 
 ```powershell
-git config --global user.name "あなたの名前"
-git config --global user.email "GitHubに登録したメールアドレス"
+git config --global user.name "ニックネーム"
+git config --global user.email "数字+ユーザー名@users.noreply.github.com"
 git init
 git add .
 git commit -m "最初の版"

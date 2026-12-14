@@ -129,9 +129,18 @@ export function settingsSheet(api: AppApi): HTMLElement {
   const voiceSelect = el('select', { class: 'input' });
   const fillVoices = () => {
     voiceSelect.replaceChildren(el('option', { value: '', text: 'おまかせ' }));
+    // 同じ名前の声（標準版と高音質版など）を区別できるように、名前に印を付ける
+    const quality = (v: SpeechSynthesisVoice) =>
+      /premium/i.test(v.voiceURI) ? 'プレミアム' : /enhanced/i.test(v.voiceURI) ? '拡張' : /compact/i.test(v.voiceURI) ? '標準' : '';
+    const seen = new Map<string, number>();
     for (const v of api.speaker.voices) {
-      const o = el('option', { value: v.voiceURI, text: `${v.name}${v.localService ? '' : '（ネット）'}` });
-      voiceSelect.append(o);
+      const q = quality(v);
+      let label = q ? `${v.name}（${q}）` : v.name;
+      const n = (seen.get(label) ?? 0) + 1;
+      seen.set(label, n);
+      if (n > 1) label += ` ${n}`;
+      if (!v.localService) label += '（ネット）';
+      voiceSelect.append(el('option', { value: v.voiceURI, text: label }));
     }
     voiceSelect.value = s.voiceURI;
   };

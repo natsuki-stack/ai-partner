@@ -9,3 +9,4 @@ finetune/data/train.jsonl
 finetune/data/preview.txt
 finetune/*.json
 ai-partner-*.json
+__pycache__/
