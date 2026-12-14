@@ -1,0 +1,48 @@
+# main ブランチに push すると、アプリを GitHub Pages に公開します。
+# 事前に、リポジトリの Settings → Pages → Source を「GitHub Actions」にしてください。
+name: GitHub Pages に公開
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: コードを取り出す
+        uses: actions/checkout@v7
+      - name: Node.js を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: 必要なものを入れる
+        run: npm ci
+      - name: アプリを組み立てる
+        run: npm run build
+        env:
+          # https://ユーザー名.github.io/リポジトリ名/ で公開されるため
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - name: Pages を設定する
+        uses: actions/configure-pages@v6
+      - name: 公開するファイルを渡す
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./dist
+      - name: 公開する
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,1460 @@
+/* AIパートナーの見た目。テーマは「藍（あい）と若葉」。
+   藍色＝AI、若葉色＝成長。AIの言葉は丸ゴシック、あなたの言葉は角ゴシックで区別します。 */
+
+:root {
+  --bg: #e4eef0; /* 白藍 */
+  --surface: #f6fafa;
+  --ink: #14263d;
+  --ink-2: #4a5d74;
+  --ai: #1b3a5c; /* 藍 */
+  --on-ai: #f2f7f8;
+  --asagi: #2a9ba8; /* 浅葱：聞いている */
+  --wakaba: #8dbb5a; /* 若葉：成長 */
+  --wakaba-deep: #5b8a37;
+  --yamabuki: #e3a33a; /* 山吹：話している・花 */
+  --toki: #f2a9b8; /* 鴇：ほお */
+  --danger: #b0383b;
+  --line: rgba(27, 58, 92, 0.14);
+  --line-strong: rgba(27, 58, 92, 0.28);
+  --backdrop: rgba(14, 30, 51, 0.38);
+  --eye: #f2f7f8;
+  --body-hi: #49aeb9;
+  --body-mid: #255a85;
+  --body-lo: #1b3a5c;
+
+  --font-ui: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'BIZ UDPGothic', 'Yu Gothic UI', Meiryo, system-ui, sans-serif;
+  --font-ai: 'Hiragino Maru Gothic ProN', 'Hiragino Maru Gothic Pro', 'BIZ UDPGothic', 'Yu Gothic UI', Meiryo, system-ui, sans-serif;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1e33;
+    --surface: #152a46;
+    --ink: #e6eff1;
+    --ink-2: #a9bacb;
+    --ai: #9cc9dd;
+    --on-ai: #0e1e33;
+    --asagi: #4cc1cc;
+    --wakaba: #9fcd6c;
+    --wakaba-deep: #79ad4f;
+    --yamabuki: #f0b552;
+    --danger: #ef8a8a;
+    --line: rgba(230, 239, 241, 0.12);
+    --line-strong: rgba(230, 239, 241, 0.26);
+    --backdrop: rgba(4, 10, 20, 0.6);
+    --body-hi: #63c3cd;
+    --body-mid: #2f6a9a;
+    --body-lo: #21476e;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--asagi);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- 全体の骨組み ---- */
+
+.app {
+  height: 100dvh;
+  max-width: 560px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+/* ---- 上の帯：名前とレベル ---- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px 0 18px;
+}
+
+.bar__who {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bar__name {
+  font-family: var(--font-ai);
+  font-weight: 700;
+  font-size: 21px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar__level {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  display: inline-block;
+  width: 56px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.meter__fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--wakaba);
+  transition: width 0.6s ease;
+}
+
+.bar__nav {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.navbtn {
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .navbtn:hover {
+    background: var(--line);
+    color: var(--ink);
+  }
+}
+
+/* ---- 主役のステージ ---- */
+
+.stage {
+  display: grid;
+  justify-items: center;
+  padding: 2px 16px 6px;
+}
+
+.stage__caption {
+  margin: 2px 0 0;
+  min-height: 1.6em;
+  font-size: 14.5px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.stage__heard {
+  margin: 2px 0 0;
+  min-height: 1.6em;
+  max-width: 30em;
+  font-size: 16px;
+  text-align: center;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.stage__heard:empty {
+  min-height: 0;
+}
+
+.presence {
+  position: relative;
+  width: min(46vw, 188px);
+  aspect-ratio: 200 / 210;
+  padding: 0;
+  border: 0;
+  border-radius: 42%;
+  background: none;
+  cursor: pointer;
+  transition: width 0.3s ease;
+}
+
+.presence:disabled {
+  cursor: default;
+}
+
+.presence .pr {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  stroke: none;
+}
+
+/* キーボードを開いているときは小さくして、会話を広く見せる */
+.app:has(.composer__input:focus) .presence {
+  width: 84px;
+}
+
+.app:has(.composer__input:focus) .stage__caption {
+  font-size: 13px;
+}
+
+/* ---- AIの姿 ---- */
+
+.pr-shadow {
+  fill: var(--ink);
+  opacity: 0.08;
+}
+
+.pr-sheen {
+  fill: #fff;
+  opacity: 0.2;
+}
+
+.pr-eye {
+  fill: var(--eye);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5.5s infinite;
+  transition: transform 0.25s ease;
+}
+
+.pr-eye-closed {
+  fill: none;
+  stroke: var(--eye);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.pr-cheek {
+  fill: var(--toki);
+  opacity: 0.42;
+}
+
+.pr-mouth {
+  fill: none;
+  stroke: var(--eye);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.pr-mouth-open {
+  fill: var(--eye);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.pr-stem {
+  fill: none;
+  stroke: var(--wakaba-deep);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+.pr-leaf {
+  fill: var(--wakaba);
+}
+
+.pr-vein {
+  fill: none;
+  stroke: var(--wakaba-deep);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+
+.pr-bud {
+  fill: var(--wakaba-deep);
+}
+
+.pr-bud-tip {
+  fill: none;
+  stroke: var(--yamabuki);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.pr-petal {
+  fill: var(--yamabuki);
+}
+
+.pr-heart {
+  fill: #fff3d6;
+}
+
+.pr-spark {
+  fill: var(--yamabuki);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
+.pr-spark:nth-of-type(2) {
+  animation-delay: 1.1s;
+}
+
+.pr-sprout {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sway 6s ease-in-out infinite;
+}
+
+.pr-figure {
+  transform-box: view-box;
+  transform-origin: 100px 192px;
+  animation: breathe 4.2s ease-in-out infinite;
+}
+
+.pr-body {
+  transition: filter 0.4s ease;
+}
+
+.pr-ring {
+  fill: none;
+  stroke-width: 3;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.pr-progress {
+  fill: none;
+  stroke: var(--wakaba);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0 100;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  opacity: 0;
+  transition: stroke-dasharray 0.4s ease;
+}
+
+/* 眠っている（まだ頭脳がない）・読み込み中 */
+.presence[data-state='sleeping'] .pr-eye,
+.presence[data-state='loading'] .pr-eye {
+  opacity: 0;
+  animation: none;
+}
+
+.presence[data-state='sleeping'] .pr-eye-closed,
+.presence[data-state='loading'] .pr-eye-closed {
+  opacity: 1;
+}
+
+.presence[data-state='sleeping'] .pr-body {
+  filter: saturate(0.55);
+}
+
+.presence[data-state='sleeping'] .pr-figure {
+  animation-duration: 6.5s;
+}
+
+.presence[data-state='loading'] .pr-progress {
+  opacity: 1;
+}
+
+/* 聞いている */
+.presence[data-state='listening'] .pr-ring-a,
+.presence[data-state='listening'] .pr-ring-b {
+  stroke: var(--asagi);
+  animation: pulse 1.8s ease-out infinite;
+}
+
+.presence[data-state='listening'] .pr-ring-b {
+  animation-delay: 0.9s;
+}
+
+.presence[data-state='listening'] .pr-eye {
+  transform: scale(1.08, 1.14);
+}
+
+/* 考えている */
+.presence[data-state='thinking'] .pr-ring-a {
+  stroke: var(--asagi);
+  stroke-dasharray: 6 12;
+  opacity: 0.75;
+  animation: spin 3.2s linear infinite;
+}
+
+.presence[data-state='thinking'] .pr-eyes {
+  transform: translateY(-3px);
+  transition: transform 0.3s ease;
+}
+
+.presence[data-state='thinking'] .pr-sprout {
+  animation-duration: 1.6s;
+}
+
+/* 話している */
+.presence[data-state='speaking'] .pr-ring-a,
+.presence[data-state='speaking'] .pr-ring-b {
+  stroke: var(--yamabuki);
+  animation: pulse 2.2s ease-out infinite;
+}
+
+.presence[data-state='speaking'] .pr-ring-b {
+  animation-delay: 1.1s;
+}
+
+.presence[data-state='speaking'] .pr-mouth {
+  opacity: 0;
+}
+
+.presence[data-state='speaking'] .pr-mouth-open {
+  opacity: 1;
+  animation: talk 0.3s ease-in-out infinite alternate;
+}
+
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.018, 0.986);
+  }
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.14);
+    opacity: 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes talk {
+  from {
+    transform: scaleY(0.45);
+  }
+  to {
+    transform: scaleY(1.15);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+/* ---- 会話 ---- */
+
+.log {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 16px 14px;
+}
+
+.app.has-sheet .log {
+  overflow: hidden;
+}
+
+.log__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100%;
+  justify-content: flex-end;
+}
+
+.log__panel:empty {
+  display: none;
+}
+
+.datelabel {
+  align-self: center;
+  margin: 10px 0 2px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.msg {
+  max-width: 86%;
+  display: grid;
+  gap: 2px;
+}
+
+.msg__text {
+  margin: 0;
+  padding: 10px 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg--me {
+  align-self: flex-end;
+}
+
+.msg--me .msg__text {
+  background: var(--ai);
+  color: var(--on-ai);
+  border-radius: 20px 6px 20px 20px;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.msg--ai {
+  align-self: flex-start;
+}
+
+.msg--ai .msg__text {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px 20px 20px 20px;
+  font-family: var(--font-ai);
+  font-size: 17px;
+  line-height: 1.75;
+}
+
+.msg.is-streaming .msg__text:empty::after {
+  content: '・・・';
+  letter-spacing: 0.1em;
+  color: var(--ink-2);
+  animation: waiting 1.2s ease-in-out infinite;
+}
+
+.msg.is-streaming .msg__tools {
+  visibility: hidden;
+}
+
+@keyframes waiting {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.msg__note {
+  margin: 0 0 0 6px;
+  font-size: 12.5px;
+  color: var(--wakaba-deep);
+}
+
+.msg__tools {
+  display: flex;
+  gap: 0;
+  margin-left: 2px;
+}
+
+/* 古い返事の操作ボタンは隠しておく（タップ・キーボード操作で出てくる） */
+.msg--ai:not(.is-latest):not(.is-open):not(:focus-within) .msg__tools {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.msg--ai .msg__text {
+  cursor: pointer;
+}
+
+.tool {
+  width: 40px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.tool svg {
+  width: 19px;
+  height: 19px;
+}
+
+@media (hover: hover) {
+  .tool:hover {
+    opacity: 1;
+    background: var(--line);
+  }
+}
+
+.tool[data-act='good'][aria-pressed='true'] {
+  opacity: 1;
+  color: var(--wakaba-deep);
+}
+
+.tool[data-act='good'][aria-pressed='true'] svg {
+  fill: color-mix(in srgb, var(--wakaba) 45%, transparent);
+}
+
+.tool[data-act='bad'][aria-pressed='true'] {
+  opacity: 1;
+  color: var(--danger);
+}
+
+.note {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 0 4px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--wakaba-deep);
+}
+
+.note svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 返事を直す */
+.editor {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--asagi);
+}
+
+.editor__input {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg);
+  font-family: var(--font-ai);
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.editor__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.editor__row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 案内（はじめまして・エラー） */
+.panel {
+  margin: 4px 0 12px;
+  padding: 20px 20px 16px;
+  border-radius: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.panel--alert {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+.panel__title {
+  margin: 0 0 8px;
+  font-family: var(--font-ai);
+  font-size: 23px;
+  line-height: 1.4;
+}
+
+.panel p {
+  margin: 0 0 10px;
+  line-height: 1.75;
+}
+
+.panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 8px;
+}
+
+.panel__small {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* ---- 入力欄 ---- */
+
+.composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.composer__input {
+  width: 100%;
+  min-height: 46px;
+  max-height: 132px;
+  padding: 11px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 23px;
+  background: var(--surface);
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.iconbtn {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  cursor: pointer;
+}
+
+.iconbtn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.composer__send {
+  background: var(--ai);
+  color: var(--on-ai);
+  border-color: transparent;
+}
+
+.composer__mic[aria-pressed='true'] {
+  background: var(--asagi);
+  border-color: transparent;
+  color: #fff;
+}
+
+.app[data-talk='thinking'] .composer__mic,
+.app[data-talk='speaking'] .composer__mic {
+  color: var(--danger);
+}
+
+/* ---- お知らせ ---- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 30;
+  width: max-content;
+  max-width: min(92vw, 520px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14.5px;
+  line-height: 1.55;
+  box-shadow: 0 6px 24px rgba(14, 30, 51, 0.22);
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+/* 下から画面が出ているときは、お知らせを上に出して重ならないようにする */
+.app.has-sheet .toast {
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top));
+}
+
+.toast__action {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--wakaba);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---- 下から出る画面 ---- */
+
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+
+.sheet[hidden] {
+  display: none;
+}
+
+.sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--backdrop);
+  animation: fade-in 0.2s ease-out;
+}
+
+.sheet__panel {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(100%, 560px);
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px calc(28px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  background: var(--bg);
+  animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sheet__panel:focus {
+  outline: none;
+}
+
+.sheet__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 0 10px;
+  background: var(--bg);
+}
+
+.sheet__title {
+  margin: 0;
+  font-family: var(--font-ai);
+  font-size: 21px;
+}
+
+.sheet__close {
+  border-color: transparent;
+}
+
+@keyframes rise {
+  from {
+    transform: translate(-50%, 40px);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet-lead {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+.group {
+  padding: 18px 0 8px;
+  border-top: 1px solid var(--line);
+}
+
+.group:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.group__title {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.field {
+  margin: 0 0 14px;
+}
+
+.field__label {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.field__help {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.group > .field__help {
+  margin: 0 0 12px;
+}
+
+.input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 16px;
+}
+
+textarea.input {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.input--small {
+  width: auto;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.toggle__label {
+  font-size: 15.5px;
+}
+
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 50px;
+  height: 30px;
+  margin: 0;
+  border-radius: 15px;
+  background: var(--line-strong);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s ease;
+}
+
+.switch:checked {
+  background: var(--asagi);
+}
+
+.switch:checked::before {
+  transform: translateX(20px);
+}
+
+.range__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.range__row {
+  min-height: 44px;
+}
+
+.range {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  margin: 0;
+  border-radius: 3px;
+  background: var(--line-strong);
+  cursor: pointer;
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--asagi);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--asagi);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.range__value {
+  min-width: 4.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.choices {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--asagi);
+  box-shadow: inset 0 0 0 1px var(--asagi);
+}
+
+.choice input {
+  margin: 4px 0 0;
+  accent-color: var(--ai);
+  width: 18px;
+  height: 18px;
+}
+
+.choice__text strong {
+  display: block;
+  font-size: 15.5px;
+}
+
+.choice__text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.details {
+  margin: 4px 0 12px;
+  padding: 2px 14px 6px;
+  border-radius: 16px;
+  border: 1px dashed var(--line-strong);
+}
+
+.details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 9px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.3;
+  text-decoration: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--line);
+  }
+}
+
+.btn--primary {
+  background: var(--ai);
+  color: var(--on-ai);
+  border-color: transparent;
+}
+
+@media (hover: hover) {
+  .btn--primary:hover {
+    background: color-mix(in srgb, var(--ai) 88%, var(--ink));
+  }
+}
+
+.btn--danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+
+.btn--small {
+  min-height: 36px;
+  padding: 5px 13px;
+  font-size: 14px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.facts dt {
+  color: var(--ink-2);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+/* 記憶 */
+.addrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.addrow .input:first-child {
+  flex: 1 1 100%;
+}
+
+.addrow select {
+  flex: 1;
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 0 6px;
+  padding-bottom: 6px;
+}
+
+.filter {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 5px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: none;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.mems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.mem__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.mem__text {
+  margin: 0;
+  font-family: var(--font-ai);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.mem__meta {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.mem__actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mem__edit {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+
+.mem__edit .mem__actions {
+  justify-content: flex-end;
+}
+
+/* 成長 */
+.lvcard {
+  text-align: center;
+  padding: 2px 0 18px;
+}
+
+.lvcard__lv {
+  margin: 0;
+  font-family: var(--font-ai);
+  font-size: 46px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ai);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter--large {
+  display: block;
+  width: min(260px, 80%);
+  height: 8px;
+  margin: 8px auto 10px;
+  border-radius: 4px;
+}
+
+.lvcard__next {
+  margin: 0;
+  font-size: 15px;
+}
+
+.lvcard__stats {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.profile {
+  display: grid;
+  grid-template-columns: 7.2em 1fr;
+  gap: 9px 14px;
+  margin: 0 0 12px;
+}
+
+.profile dt {
+  font-size: 13.5px;
+  color: var(--ink-2);
+  padding-top: 2px;
+}
+
+.profile dd {
+  margin: 0;
+  font-family: var(--font-ai);
+  font-size: 15.5px;
+  line-height: 1.65;
+}
+
+.timeline {
+  list-style: none;
+  margin: 4px 0 0 6px;
+  padding: 0 0 0 18px;
+  border-left: 2px solid color-mix(in srgb, var(--wakaba) 60%, transparent);
+}
+
+.tl {
+  position: relative;
+  padding: 0 0 14px;
+}
+
+.tl::before {
+  content: '';
+  position: absolute;
+  left: -25px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--wakaba-deep);
+}
+
+.tl--levelup::before {
+  background: var(--yamabuki);
+  border-color: var(--yamabuki);
+}
+
+.tl--birth::before {
+  background: var(--wakaba);
+}
+
+.tl__date {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.tl__note {
+  margin: 1px 0 0;
+  font-family: var(--font-ai);
+  font-size: 15.5px;
+}
+
+/* 動きを減らす設定の人には、アニメーションを止めて状態だけを示す */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .presence[data-state='listening'] .pr-ring-a,
+  .presence[data-state='speaking'] .pr-ring-a {
+    opacity: 0.85;
+  }
+
+  .presence[data-state='thinking'] .pr-ring-a {
+    opacity: 0.75;
+  }
+}

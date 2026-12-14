@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# 追加学習の作業ファイル（大きく、個人の会話を含むため保存しない）
+finetune/outputs/
+finetune/data/train.jsonl
+finetune/data/preview.txt
+finetune/*.json
+ai-partner-*.json
