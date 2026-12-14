@@ -57,6 +57,9 @@ import { Listener, listenerErrorMessage, ScreenAwake, Speaker } from './speech';
 import { cleanReply, SentenceFeeder } from './text';
 import { el, openInlineEditor, View, type PresenceState, type ToastAction } from './ui';
 
+/** 頭脳を読み込み中かどうかの印（アプリごと落ちたことを次回に検知するため） */
+const LOADING_KEY = 'ai-partner-loading';
+
 type Phase = 'boot' | 'welcome' | 'loading' | 'ready' | 'error' | 'unsupported';
 type SheetName = 'memory' | 'growth' | 'settings';
 
@@ -164,6 +167,20 @@ class App implements AppApi {
       this.showError(describeLoadError(e));
       return;
     }
+    // 前回、頭脳の読み込み中にアプリごと落ちていたら、同じことを繰り返さないよう自動では読み込まない
+    const crashed = localStorage.getItem(LOADING_KEY);
+    if (crashed) {
+      localStorage.removeItem(LOADING_KEY);
+      this.showError(
+        {
+          message:
+            '前回、頭脳の読み込み中にアプリが止まってしまいました。メモリが足りなかった可能性が高いです。軽い頭脳に切り替えると動くことがあります。',
+          suggestLight: true,
+        },
+        '頭脳を読み込めませんでした',
+      );
+      return;
+    }
     const downloaded = this.demo || (await isModelDownloaded(this.target));
     if (downloaded) await this.loadBrain();
     else await this.showWelcome();
@@ -181,6 +198,7 @@ class App implements AppApi {
     this.loadCaption = '頭脳を準備しています';
     this.view.setProgress(0);
     this.setPhase('loading');
+    localStorage.setItem(LOADING_KEY, this.target.modelId);
     try {
       await this.brain.load(
         this.target,
@@ -193,9 +211,11 @@ class App implements AppApi {
       );
     } catch (e) {
       console.error(e);
+      localStorage.removeItem(LOADING_KEY);
       this.showError(describeLoadError(e));
       return;
     }
+    localStorage.removeItem(LOADING_KEY);
     this.view.setInputEnabled(true);
     this.setPhase('ready');
     if ((await db.messages.count()) === 0) await this.greet();

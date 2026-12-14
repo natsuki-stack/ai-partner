@@ -1,4 +1,7 @@
-import { DEFAULT_MODEL_ID } from './config';
+import { DEFAULT_MODEL_ID, LIGHT_MODEL_ID } from './config';
+
+/** スマホ（指で操作する端末）では、メモリの少ない軽い頭脳から始める */
+const isPhone = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
 export type ListenMode = 'continuous' | 'push';
 
@@ -28,7 +31,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  modelId: DEFAULT_MODEL_ID,
+  modelId: isPhone ? LIGHT_MODEL_ID : DEFAULT_MODEL_ID,
   custom: { enabled: false, url: '', modelId: '', baseId: DEFAULT_MODEL_ID },
   voiceURI: '',
   rate: 1.0,
